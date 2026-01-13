@@ -88,12 +88,18 @@ public static class Executor
     {
         SetProcessDPIAware();
         Move(startX, startY);
-        await Task.Delay(50);
+        await Task.Delay(200);
         mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
-        await Task.Delay(50);
-        Move(endX, endY);
-        await Task.Delay(50);
+        int steps = 40;
+        for (int i = 1; i <= steps; ++i)
+        {
+            int curX = startX + (endX - startX) * i / steps;
+            int curY = startY + (endY - startY) * i / steps;
+            Move(curX, curY);
+            await Task.Delay(5);
+        }
         mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+        await Task.Delay(200);
     }
 
     public static Mat CaptureScreen()
@@ -126,6 +132,102 @@ public static class Executor
         DeleteDC(hMemoryDC);
         ReleaseDC(hDesktopWnd, hDesktopDC);
         return mat;
+    }
+    private static Point2d _clipsColumnsTopLeft = new(823, 793);
+    private static Point2d _clipsCardSize = new(100, 42);
+    private static Point2d _clipsCardOffset = new(304, 62);
+    private static Point2d _gatherRedDragonPos = new(1800, 320);
+    private static Point2d _gatherWhiteDragonPos = new(1800, 480);
+    private static Point2d _gatherGreenDragonPos = new(1800, 640);
+
+    public static async Task DoOperation(Operation op, Board board)
+    {
+        switch (op.Type)
+        {
+            case OperationType.Gather:
+                Point2d gatherPos = op.FromIndex switch
+                {
+                    0 => _gatherRedDragonPos,
+                    1 => _gatherWhiteDragonPos,
+                    2 => _gatherGreenDragonPos,
+                    _ => throw new NotImplementedException($"Gather position not defined for index {op.FromIndex}"),
+                };
+                await Click((int)gatherPos.X, (int)gatherPos.Y);
+                break;
+            case OperationType.ColumnToColumn:
+            {
+
+                int fromCol = op.FromIndex;
+                int toCol = op.ToIndex;
+                Point2d fromTopLeft = new(
+                    _clipsColumnsTopLeft.X + fromCol * _clipsCardOffset.X,
+                    _clipsColumnsTopLeft.Y);
+                Point2d toTopLeft = new(
+                    _clipsColumnsTopLeft.X + toCol * _clipsCardOffset.X,
+                    _clipsColumnsTopLeft.Y);
+                int fromX = (int)(fromTopLeft.X + _clipsCardSize.X / 2);
+                int fromY = (int)(fromTopLeft.Y + _clipsCardSize.Y / 2 + (board.Columns[fromCol].Count - op.Count) * _clipsCardOffset.Y);
+                int toX = (int)(toTopLeft.X + _clipsCardSize.X / 2);
+                int toY = (int)(toTopLeft.Y + _clipsCardSize.Y / 2 + board.Columns[toCol].Count * _clipsCardOffset.Y);
+                await Drag(fromX, fromY, toX, toY);
+                break;
+            }
+            case OperationType.ColumnToSingle:
+            {
+                int fromCol = op.FromIndex;
+                int toIndex = op.ToIndex;
+                Point2d fromTopLeft = new(
+                    _clipsColumnsTopLeft.X + fromCol * _clipsCardOffset.X,
+                    _clipsColumnsTopLeft.Y);
+                int fromX = (int)(fromTopLeft.X + _clipsCardSize.X / 2);
+                int fromY = (int)(fromTopLeft.Y + _clipsCardSize.Y / 2 + (board.Columns[fromCol].Count - op.Count) * _clipsCardOffset.Y);
+                int toX = (int)(_clipsColumnsTopLeft.X + toIndex * _clipsCardOffset.X + _clipsCardSize.X / 2);
+                int toY = 285;
+                await Drag(fromX, fromY, toX, toY);
+                break;
+            }
+            case OperationType.SingleToColumn:
+            {
+                int fromIndex = op.FromIndex;
+                int toCol = op.ToIndex;
+                int fromX = (int)(_clipsColumnsTopLeft.X + fromIndex * _clipsCardOffset.X + _clipsCardSize.X / 2);
+                int fromY = 285;
+                Point2d toTopLeft = new(
+                    _clipsColumnsTopLeft.X + toCol * _clipsCardOffset.X,
+                    _clipsColumnsTopLeft.Y);
+                int toX = (int)(toTopLeft.X + _clipsCardSize.X / 2);
+                int toY = (int)(toTopLeft.Y + _clipsCardSize.Y / 2 + board.Columns[toCol].Count * _clipsCardOffset.Y);
+                await Drag(fromX, fromY, toX, toY);
+                break;
+            }
+            case OperationType.SingleToStack:
+            {
+                int fromIndex = op.FromIndex;
+                int toIndex = op.ToIndex;
+                int fromX = (int)(_clipsColumnsTopLeft.X + fromIndex * _clipsCardOffset.X + _clipsCardSize.X / 2);
+                int fromY = 285;
+                int toX = (int)(2320 + (board.Order[toIndex]-1) * _clipsCardOffset.X + _clipsCardSize.X / 2);
+                int toY = 285;
+                await Drag(fromX, fromY, toX, toY);
+                break;
+            }
+            case OperationType.ColumnToStack:
+            {
+                int fromCol = op.FromIndex;
+                int toIndex = board.Columns[fromCol].Last().Color - CardColor.Black;
+                Point2d fromTopLeft = new(
+                    _clipsColumnsTopLeft.X + fromCol * _clipsCardOffset.X,
+                    _clipsColumnsTopLeft.Y);
+                int fromX = (int)(fromTopLeft.X + _clipsCardSize.X / 2);
+                int fromY = (int)(fromTopLeft.Y + _clipsCardSize.Y / 2 + (board.Columns[fromCol].Count - op.Count) * _clipsCardOffset.Y);
+                int toX = (int)(2320 + (board.Order[toIndex]-1) * _clipsCardOffset.X + _clipsCardSize.X / 2);
+                int toY = 285;
+                await Drag(fromX, fromY, toX, toY);
+                break;
+            }
+            default:
+                throw new NotImplementedException($"DragOperation not implemented for {op.Type}");
+        }
     }
 
 }
